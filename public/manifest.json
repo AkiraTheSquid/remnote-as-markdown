@@ -1,0 +1,27 @@
+{
+  "manifestVersion": 1,
+  "id": "remnote-as-markdown",
+  "name": "RemNote as Markdown",
+  "author": "stellar-thread",
+  "repoUrl": "https://github.com/AkiraTheSquid/remnote-as-markdown",
+  "version": {
+    "major": 0,
+    "minor": 1,
+    "patch": 0
+  },
+  "unlisted": true,
+  "theme": [],
+  "enableOnMobile": false,
+  "description": "Mirrors the RemNote knowledge base to plain markdown files via a local bridge daemon. One-way sync (RemNote → markdown).",
+  "requestNative": false,
+  "requiredScopes": [
+    {
+      "type": "All",
+      "level": "ReadCreateModifyDelete"
+    },
+    {
+      "type": "KnowledgeBaseInfo",
+      "level": "Read"
+    }
+  ]
+}
