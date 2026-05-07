@@ -107,3 +107,27 @@ export async function postReplace(plugin: ReactRNPlugin, rems: unknown[]): Promi
   const res = await bridgeFetch(plugin, 'POST', '/v1/mirror/replace', { rems });
   return await res.json();
 }
+
+export interface ExecResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+  durationMs: number;
+  cwd: string;
+  args: string[];
+  timedOut?: boolean;
+  stdoutTruncated?: boolean;
+  stderrTruncated?: boolean;
+}
+
+export async function postExec(
+  plugin: ReactRNPlugin,
+  args: string[],
+  options: { stdin?: string; timeoutMs?: number } = {}
+): Promise<ExecResult> {
+  const body: Record<string, unknown> = { args };
+  if (options.stdin !== undefined) body.stdin = options.stdin;
+  if (options.timeoutMs !== undefined) body.timeoutMs = options.timeoutMs;
+  const res = await bridgeFetch(plugin, 'POST', '/v1/ai/exec', body);
+  return await res.json();
+}

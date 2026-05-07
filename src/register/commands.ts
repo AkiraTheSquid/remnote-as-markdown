@@ -1,5 +1,5 @@
 import { ReactRNPlugin } from '@remnote/plugin-sdk';
-import { getStatus, postUpsert, postReplace, BridgeRequestError } from '../lib/bridge';
+import { getStatus, postUpsert, postReplace, postExec, BridgeRequestError } from '../lib/bridge';
 import { findNearestPageAncestor, buildIncomingRem, isPageRem } from '../lib/serialize';
 
 export async function registerPluginCommands(plugin: ReactRNPlugin): Promise<void> {
@@ -85,6 +85,49 @@ export async function registerPluginCommands(plugin: ReactRNPlugin): Promise<voi
       } catch (err) {
         console.warn('[rnasmd] sync-all failed', err);
         await plugin.app.toast(`Sync failed: ${(err as Error).message}`);
+      }
+    },
+  });
+
+  await plugin.app.registerCommand({
+    id: 'rnasmd-claude-version',
+    name: 'RemNote-as-Markdown: Check Claude CLI',
+    description: 'Runs `claude --version` in the mirror folder via the bridge. Health check for the Claude CLI plumbing.',
+    action: async () => {
+      try {
+        const result = await postExec(plugin, ['--version'], { timeoutMs: 10_000 });
+        const v = result.stdout.trim() || result.stderr.trim() || '(no output)';
+        if (result.exitCode === 0) {
+          await plugin.app.toast(`Claude CLI: ${v} · cwd ${result.cwd}`);
+        } else {
+          await plugin.app.toast(`Claude CLI exited ${result.exitCode}: ${v}`);
+        }
+      } catch (err) {
+        await plugin.app.toast(`Claude check failed: ${(err as Error).message}`);
+      }
+    },
+  });
+
+  await plugin.app.registerCommand({
+    id: 'rnasmd-claude-pwd',
+    name: 'RemNote-as-Markdown: Claude — print working directory',
+    description: 'Asks Claude (via `claude --print`) what its current working directory is. Confirms the bridge spawned it inside the mirror folder.',
+    action: async () => {
+      try {
+        const result = await postExec(
+          plugin,
+          ['--print', 'What is your current working directory? Answer in one line.'],
+          { timeoutMs: 60_000 }
+        );
+        const out = result.stdout.trim() || result.stderr.trim() || '(no output)';
+        console.log('[rnasmd] claude pwd result', result);
+        await plugin.app.toast(
+          result.exitCode === 0
+            ? `Claude says: ${out.slice(0, 200)}`
+            : `Claude exited ${result.exitCode}: ${out.slice(0, 200)}`
+        );
+      } catch (err) {
+        await plugin.app.toast(`Claude exec failed: ${(err as Error).message}`);
       }
     },
   });

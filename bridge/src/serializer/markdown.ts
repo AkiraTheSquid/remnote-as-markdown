@@ -38,7 +38,10 @@ function renderFrontmatter(rem: IncomingRem): string {
     lines.push(`powerups: [${rem.powerups.map((s) => JSON.stringify(s)).join(', ')}]`);
   if (rem.references && rem.references.length > 0) {
     lines.push('references:');
-    for (const ref of rem.references) lines.push(`  - ${ref}`);
+    for (const ref of rem.references) {
+      // Quoted scalar so YAML doesn't choke on `[[`. Each entry is an Obsidian-resolvable wikilink.
+      lines.push(`  - ${JSON.stringify(`[[${ref.title}]]`)}`);
+    }
   }
   if (rem.slots) {
     for (const [k, v] of Object.entries(rem.slots))
@@ -59,27 +62,29 @@ function renderFrontmatter(rem: IncomingRem): string {
  */
 function renderChild(rem: IncomingRem, depth: number, mode: RenderMode): string {
   const kind = deriveKind(rem);
-  const title = singleLineText(rem.title) || '(untitled)';
+  const plainTitle = singleLineText(rem.title) || '(untitled)';
+  // Bullet body keeps inline `[[refs]]` from the plugin walker. Wikilink targets use plainTitle.
+  const bulletBody = singleLineText(rem.richTitle ?? rem.title) || '(untitled)';
   const pad = INDENT.repeat(depth);
 
   if (kind === 'bullet') {
-    const lines: string[] = [`${pad}- ${title}`];
+    const lines: string[] = [`${pad}- ${bulletBody}`];
     for (const c of rem.children ?? []) lines.push(renderChild(c, depth + 1, mode));
     return lines.join('\n');
   }
 
   if (kind === 'source') {
-    return `${pad}- [📄 ${title}](#source-attachment-pending)`;
+    return `${pad}- [📄 ${plainTitle}](#source-attachment-pending)`;
   }
 
   // page-Rem: concept or document
   const shouldExpand = kind === 'concept' || (kind === 'document' && mode === 'full');
   const tag = kind === 'concept' ? '*(concept)*' : '*(document)*';
   if (!shouldExpand) {
-    return [`${pad}- [[${title}]] ${tag}`, `${pad}${INDENT}↳ See linked file.`].join('\n');
+    return [`${pad}- [[${plainTitle}]] ${tag}`, `${pad}${INDENT}↳ See linked file.`].join('\n');
   }
 
-  const lines: string[] = [`${pad}- [[${title}]] ${tag}`];
+  const lines: string[] = [`${pad}- [[${plainTitle}]] ${tag}`];
   for (const c of rem.children ?? []) lines.push(renderChild(c, depth + 1, mode));
   return lines.join('\n');
 }

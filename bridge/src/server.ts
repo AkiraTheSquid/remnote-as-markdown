@@ -5,6 +5,7 @@ import { sendError, sendJson } from './http_utils.js';
 import { handleStatus } from './handlers/status.js';
 import { handleUpsert } from './handlers/upsert.js';
 import { handleReplace } from './handlers/replace.js';
+import { handleExec } from './handlers/exec.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
 
@@ -12,6 +13,7 @@ const ROUTES: Array<{ method: string; path: string; handler: Handler; auth: bool
   { method: 'GET', path: '/v1/mirror/status', handler: handleStatus, auth: true },
   { method: 'POST', path: '/v1/mirror/upsert', handler: handleUpsert, auth: true },
   { method: 'POST', path: '/v1/mirror/replace', handler: handleReplace, auth: true },
+  { method: 'POST', path: '/v1/ai/exec', handler: handleExec, auth: true },
 ];
 
 function applyCors(req: IncomingMessage, res: ServerResponse): void {
