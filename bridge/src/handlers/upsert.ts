@@ -9,6 +9,10 @@ import { pruneEmptyDirsUpTo } from '../mirror/scan.js';
 import { resolveMirrorRoot } from '../mirror_root.js';
 import type { UpsertRequest, UpsertResultEntry } from '../types.js';
 
+function expandedPathFor(filepath: string): string {
+  return filepath.replace(/\.md$/, '-expanded.md');
+}
+
 export async function handleUpsert(req: IncomingMessage, res: ServerResponse): Promise<void> {
   let body: UpsertRequest;
   try {
@@ -34,31 +38,39 @@ export async function handleUpsert(req: IncomingMessage, res: ServerResponse): P
       continue;
     }
     const filepath = resolveHierarchicalPath(rem.id, rem.title, rem.pathTitles, mirrorRoot, dirCounts);
-    const content = serializeRemToMarkdown(rem);
-    const hash = hashContent(content);
+    const expandedPath = expandedPathFor(filepath);
 
-    // Rename handling: if this rem's previous path differs, delete the old file + prune empty folders.
+    // Rename handling: if previous path differs, delete BOTH old files + prune empty folders.
     const prev = getEntry(mirrorRoot, rem.id);
     if (prev && prev.filepath && prev.filepath !== filepath) {
       const prevDir = dirname(prev.filepath);
-      const removed = deleteIfExists(prev.filepath);
+      let removed = deleteIfExists(prev.filepath);
+      removed = deleteIfExists(expandedPathFor(prev.filepath)) || removed;
       if (removed) {
         pruneEmptyDirsUpTo(prevDir, mirrorRoot);
         console.log(`[upsert] moved ${prev.filepath} -> ${filepath}`);
       }
     }
 
-    const wrote = atomicWriteIfChanged(filepath, content);
+    const conceptOnlyContent = serializeRemToMarkdown(rem, 'concept-only');
+    const fullContent = serializeRemToMarkdown(rem, 'full');
+    const conceptOnlyHash = hashContent(conceptOnlyContent);
+    const fullHash = hashContent(fullContent);
+    const wroteCo = atomicWriteIfChanged(filepath, conceptOnlyContent);
+    const wroteFull = atomicWriteIfChanged(expandedPath, fullContent);
+
     upsertEntry(mirrorRoot, rem.id, {
       filepath,
       title: rem.title,
       isConcept: !!rem.isConcept,
       isDocument: !!rem.isDocument,
       lastSyncedAt: now,
-      contentHash: hash,
+      contentHash: conceptOnlyHash,
     });
-    written.push({ remId: rem.id, filepath, contentHash: hash, skipped: !wrote });
-    console.log(`[upsert] ${wrote ? 'WROTE' : 'skip(no-change)'} ${filepath}`);
+    written.push({ remId: rem.id, filepath, contentHash: conceptOnlyHash, skipped: !(wroteCo || wroteFull) });
+    console.log(
+      `[upsert] ${wroteCo ? 'WROTE' : 'skip'} ${filepath} | ${wroteFull ? 'WROTE' : 'skip'} ${expandedPath} | concept-hash=${conceptOnlyHash.slice(0, 16)} full-hash=${fullHash.slice(0, 16)}`
+    );
   }
 
   persistIndex(mirrorRoot);

@@ -1,21 +1,26 @@
-import type { IncomingRem } from '../types.js';
+import type { IncomingRem, RemKind } from '../types.js';
 
-function indentBullet(text: string, depth: number): string {
-  const indent = '  '.repeat(depth);
-  return `${indent}- ${text}`;
+export type RenderMode = 'concept-only' | 'full';
+
+const INDENT = '  ';
+
+function deriveKind(rem: IncomingRem): RemKind {
+  if (rem.kind) return rem.kind;
+  if (rem.isDocument) return 'document';
+  if (rem.isConcept) return 'concept';
+  return 'bullet';
 }
 
-function renderInlineChildren(children: IncomingRem[] | undefined, depth: number): string[] {
-  if (!children || children.length === 0) return [];
-  const lines: string[] = [];
-  for (const child of children) {
-    const titleLine = (child.text ?? child.title ?? '').replace(/\n+/g, ' ').trim();
-    lines.push(indentBullet(titleLine || '(empty)', depth));
-    if (child.children && child.children.length > 0) {
-      lines.push(...renderInlineChildren(child.children, depth + 1));
-    }
-  }
-  return lines;
+function singleLineText(s: string | undefined): string {
+  return (s ?? '').replace(/\n+/g, ' ').trim();
+}
+
+function indentBlock(text: string, depth: number): string {
+  const pad = INDENT.repeat(depth);
+  return text
+    .split('\n')
+    .map((line) => (line ? pad + line : line))
+    .join('\n');
 }
 
 function renderFrontmatter(rem: IncomingRem): string {
@@ -27,7 +32,8 @@ function renderFrontmatter(rem: IncomingRem): string {
   if (rem.createdAt) lines.push(`created-at: ${rem.createdAt}`);
   if (rem.updatedAt) lines.push(`updated-at: ${rem.updatedAt}`);
   if (rem.parentId) lines.push(`parent-id: ${rem.parentId}`);
-  if (rem.tags && rem.tags.length > 0) lines.push(`tags: [${rem.tags.map((s) => JSON.stringify(s)).join(', ')}]`);
+  if (rem.tags && rem.tags.length > 0)
+    lines.push(`tags: [${rem.tags.map((s) => JSON.stringify(s)).join(', ')}]`);
   if (rem.powerups && rem.powerups.length > 0)
     lines.push(`powerups: [${rem.powerups.map((s) => JSON.stringify(s)).join(', ')}]`);
   if (rem.references && rem.references.length > 0) {
@@ -35,16 +41,50 @@ function renderFrontmatter(rem: IncomingRem): string {
     for (const ref of rem.references) lines.push(`  - ${ref}`);
   }
   if (rem.slots) {
-    for (const [k, v] of Object.entries(rem.slots)) {
+    for (const [k, v] of Object.entries(rem.slots))
       lines.push(`slot.${k}: ${JSON.stringify(v)}`);
-    }
   }
   lines.push('---');
   return lines.join('\n');
 }
 
-/** v0.1 minimal serializer — frontmatter + H1 + Rem text + flat bullets for any descendants. */
-export function serializeRemToMarkdown(rem: IncomingRem): string {
+/**
+ * Render a child Rem at a given indent depth.
+ *
+ * Rules:
+ * - bullet  → inline as `- text`, recurse into its children at depth+1.
+ * - source  → render as `- [📄 title](path)` (path resolution deferred to v0.2 source impl).
+ * - concept → ALWAYS inline-expand: `- [[Title]] *(concept)*` followed by indented body + recursion.
+ * - document → if mode='full' inline-expand same as concept; if mode='concept-only' render as link only.
+ */
+function renderChild(rem: IncomingRem, depth: number, mode: RenderMode): string {
+  const kind = deriveKind(rem);
+  const title = singleLineText(rem.title) || '(untitled)';
+  const pad = INDENT.repeat(depth);
+
+  if (kind === 'bullet') {
+    const lines: string[] = [`${pad}- ${title}`];
+    for (const c of rem.children ?? []) lines.push(renderChild(c, depth + 1, mode));
+    return lines.join('\n');
+  }
+
+  if (kind === 'source') {
+    return `${pad}- [📄 ${title}](#source-attachment-pending)`;
+  }
+
+  // page-Rem: concept or document
+  const shouldExpand = kind === 'concept' || (kind === 'document' && mode === 'full');
+  const tag = kind === 'concept' ? '*(concept)*' : '*(document)*';
+  if (!shouldExpand) {
+    return [`${pad}- [[${title}]] ${tag}`, `${pad}${INDENT}↳ See linked file.`].join('\n');
+  }
+
+  const lines: string[] = [`${pad}- [[${title}]] ${tag}`];
+  for (const c of rem.children ?? []) lines.push(renderChild(c, depth + 1, mode));
+  return lines.join('\n');
+}
+
+export function serializeRemToMarkdown(rem: IncomingRem, mode: RenderMode): string {
   const parts: string[] = [];
   parts.push(renderFrontmatter(rem));
   parts.push('');
@@ -53,10 +93,9 @@ export function serializeRemToMarkdown(rem: IncomingRem): string {
     parts.push('');
     parts.push(rem.text.trim());
   }
-  const childLines = renderInlineChildren(rem.children, 0);
-  if (childLines.length > 0) {
+  if (rem.children && rem.children.length > 0) {
     parts.push('');
-    parts.push(...childLines);
+    for (const c of rem.children) parts.push(renderChild(c, 0, mode));
   }
   parts.push('');
   return parts.join('\n');

@@ -1,6 +1,10 @@
+export type RemKind = 'concept' | 'document' | 'bullet' | 'source';
+
 export interface IncomingRem {
   id: string;
   title: string;
+  /** Classification used by the bridge serializer to choose rendering: page-Rem concept vs document vs plain bullet vs source. */
+  kind?: RemKind;
   isConcept?: boolean;
   isDocument?: boolean;
   powerups?: string[];
@@ -13,5 +17,6 @@ export interface IncomingRem {
   references?: string[];
   slots?: Record<string, string>;
   text?: string;
+  /** Full subtree under this Rem. Always populated (concepts AND documents), so the bridge can render either mode. */
   children?: IncomingRem[];
 }

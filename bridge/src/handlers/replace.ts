@@ -9,10 +9,14 @@ import { listAllMarkdownFiles, pruneEmptyDirsUpTo } from '../mirror/scan.js';
 import { resolveMirrorRoot } from '../mirror_root.js';
 import type { UpsertRequest, UpsertResultEntry, IndexEntry } from '../types.js';
 
+function expandedPathFor(filepath: string): string {
+  return filepath.replace(/\.md$/, '-expanded.md');
+}
+
 /**
- * Full-replacement sync: payload describes the COMPLETE current set of page-Rems.
- * Bridge writes them all, then deletes any .md file in the mirror that wasn't written this round.
- * Used by the plugin's "Sync entire KB" command — guarantees the mirror reflects the current KB.
+ * Full-replacement sync: payload is the COMPLETE current set of page-Rems.
+ * For each Rem, writes BOTH `<title>.md` (concept-only mode) and `<title>-expanded.md` (full mode).
+ * After writing, deletes any .md file in the mirror not written this round.
  */
 export async function handleReplace(req: IncomingMessage, res: ServerResponse): Promise<void> {
   let body: UpsertRequest;
@@ -35,19 +39,31 @@ export async function handleReplace(req: IncomingMessage, res: ServerResponse): 
     const isPage = !!(rem.isConcept || rem.isDocument);
     if (!isPage) continue;
     const filepath = resolveHierarchicalPath(rem.id, rem.title, rem.pathTitles, mirrorRoot, dirCounts);
-    const content = serializeRemToMarkdown(rem);
-    const hash = hashContent(content);
-    const wrote = atomicWriteIfChanged(filepath, content);
+    const expandedPath = expandedPathFor(filepath);
+
+    const conceptOnlyContent = serializeRemToMarkdown(rem, 'concept-only');
+    const fullContent = serializeRemToMarkdown(rem, 'full');
+    const conceptOnlyHash = hashContent(conceptOnlyContent);
+    const wroteCo = atomicWriteIfChanged(filepath, conceptOnlyContent);
+    const wroteFull = atomicWriteIfChanged(expandedPath, fullContent);
+
     writtenPaths.add(filepath);
+    writtenPaths.add(expandedPath);
+
     freshIndex[rem.id] = {
       filepath,
       title: rem.title,
       isConcept: !!rem.isConcept,
       isDocument: !!rem.isDocument,
       lastSyncedAt: now,
-      contentHash: hash,
+      contentHash: conceptOnlyHash,
     };
-    written.push({ remId: rem.id, filepath, contentHash: hash, skipped: !wrote });
+    written.push({
+      remId: rem.id,
+      filepath,
+      contentHash: conceptOnlyHash,
+      skipped: !(wroteCo || wroteFull),
+    });
   }
 
   // Reconcile: delete any .md file under mirrorRoot not written this round.

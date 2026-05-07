@@ -1,6 +1,10 @@
+export type RemKind = 'concept' | 'document' | 'bullet' | 'source';
+
 export interface IncomingRem {
   id: string;
   title: string;
+  /** Classification: 'concept' | 'document' | 'bullet' | 'source'. Drives serializer rendering. */
+  kind?: RemKind;
   isConcept?: boolean;
   isDocument?: boolean;
   powerups?: string[];
@@ -12,9 +16,9 @@ export interface IncomingRem {
   pathTitles?: string[];
   references?: string[];
   slots?: Record<string, string>;
-  /** Full text of the Rem — flat string for v0.1, will become rich-text struct later. */
+  /** Full text of the Rem — flat string. */
   text?: string;
-  /** Plain-bullet descendants flattened to text-with-indent for v0.1. */
+  /** Full subtree (concepts + documents + bullets), so the bridge can render either expansion mode. */
   children?: IncomingRem[];
 }
 
