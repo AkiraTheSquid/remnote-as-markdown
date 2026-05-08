@@ -40,6 +40,22 @@ The bridge daemon also exposes:
 
 This means a single daemon serves both the mirror and the AI bridge that the `Incremental-Zettelkasten` plugin needs. One process, two endpoints.
 
+## `iz` — agent-facing CLI
+
+A read-only CLI (`iz`) navigates the mirror without going through the bridge. It's the inverse path of `/v1/ai/exec`: where the exec endpoint lets the plugin drive `claude`, `iz` lets `claude` drive the mirror.
+
+```
+iz where                            # active mirror root + summary
+iz find <query>                     # title search
+iz read <title>                     # full note (--body, --frontmatter, --expanded, --json)
+iz refs <title>                     # outgoing wikilinks
+iz backlinks <title>                # incoming wikilinks
+iz graph <title>                    # both directions
+iz tree [title] [--depth N]         # folder hierarchy
+```
+
+Install with `cd cli && npm install && npm run build && npm link`. See `cli/README.md` and `.claude/skills/iz/SKILL.md` for full usage.
+
 ## Repo layout (planned)
 
 ```
@@ -60,6 +76,11 @@ remnote-as-markdown/
 │   ├── identity.ts                 remId ↔ filepath index
 │   ├── ai_proxy.ts                 wraps `claude` CLI
 │   └── ...
+├── cli/                            (iz — read-only CLI over the mirror)
+│   ├── src/iz.ts                   dispatcher
+│   ├── src/commands/               find / read / refs / backlinks / graph / tree / where
+│   ├── src/lib/                    mirror root, index, resolve, markdown, links
+│   └── README.md
 ├── scripts/
 │   └── launch-bridge.sh
 └── manifest.json                   (RemNote plugin manifest)

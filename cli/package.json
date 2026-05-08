@@ -1,0 +1,24 @@
+{
+  "name": "remnote-as-markdown-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "iz — read-only CLI for navigating the remnote-as-markdown mirror. Built for AI agents (Claude Code) to extract structure from a synced RemNote KB.",
+  "bin": {
+    "iz": "dist/iz.js"
+  },
+  "scripts": {
+    "dev": "tsx src/iz.ts",
+    "build": "tsc",
+    "start": "node dist/iz.js",
+    "check-types": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.0"
+  }
+}
